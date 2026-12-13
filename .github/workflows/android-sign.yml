@@ -3,6 +3,10 @@ name: Android signed release
 on:
   push:
     branches: ['master']
+  workflow_run:
+    workflows: ['Build']
+    branches: ['feature/android-batch-download']
+    types: [completed]
   workflow_dispatch:
     inputs:
       source:
@@ -23,7 +27,11 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository_id == '1450174642' && github.ref == 'refs/heads/master'
+    if: >-
+      github.repository_id == '1450174642' && github.ref == 'refs/heads/master' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == 1450174642))
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
@@ -36,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-          ref: ${{ inputs.source || github.sha }}
+          ref: ${{ inputs.source || github.event.workflow_run.head_sha || github.sha }}
       - id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -49,14 +57,14 @@ jobs:
           sudo apt install libpulse-dev
 
       - name: Setup Android Environment
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           cmdline-tools-version: 12266719
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
           log-accepted-android-sdk-licenses: false
 
       - name: Install Qt (host)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           cache: true
           version: '6.10.3'
@@ -66,7 +74,7 @@ jobs:
           arch: linux_gcc_64
 
       - name: Install Qt (android)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           cache: true
           version: '6.10.3'
@@ -76,7 +84,7 @@ jobs:
           arch: android_armv7
 
       - name: Install Qt (android ARM64)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           cache: true
           version: '6.10.3'
@@ -87,7 +95,9 @@ jobs:
 
       - name: Download Android OpenSSL libraries
         working-directory: src/cmake
-        run: git clone https://github.com/KDAB/android_openssl.git
+        run: |
+          git clone https://github.com/KDAB/android_openssl.git
+          git -C android_openssl checkout --detach b71f1470962019bd89534a2919f5925f93bc5779
 
       - name: Build
         run: |
